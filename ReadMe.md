@@ -64,6 +64,34 @@ This project uses a similar approach as Facebook's [fastText](https://github.com
 
 If it is not desirable for multiple threads to be used then `DefaultRandomGenerator.DisableThreading` may be provided as the **Umap**'s "random" constructor argument.
 
+## Clustering the projection
+
+`Hdbscan` clusters the output of `GetEmbedding`. UMAP keeps local density, so the groups in a projection are dense blobs of
+every shape and size with sparse points between them: HDBSCAN finds those, needs no cluster count, and leaves sparse points
+as noise (label -1).
+
+```csharp
+var umap = new Umap(distance: Umap.DistanceFunctions.CosineForNormalizedVectors, dimensions: 3);
+var epochs = umap.InitializeFit(vectors);
+for (var i = 0; i < epochs; i++) umap.Step();
+
+var clusters = Hdbscan.Cluster(umap.GetEmbedding(), new HdbscanOptions { MinClusterSize = 30 });
+
+// clusters.Labels[i]: the cluster of vectors[i] (0 is the largest), -1 for noise
+// clusters.Probabilities[i]: how firmly it belongs, 0 to 1
+// clusters.Members(): the points of each cluster; Hdbscan.SampleMembers picks a few, e.g. to summarize one
+```
+
+| `HdbscanOptions` | Description | Default |
+| - | - | - |
+| `MinClusterSize` | The smallest group of points that counts as a cluster | 15 |
+| `MinSamples` | How many neighbours make a point "core": larger is more conservative, with more noise | `MinClusterSize` |
+| `Neighbors` | Neighbours per point in the graph the spanning tree is taken from | 15 |
+| `AllowSingleCluster` | Whether everything may be one cluster when nothing splits it | false |
+
+It runs in O(n·k·log n) with a kd-tree, which suits the two or three dimensions of a projection (100,000 points take about
+a second), not the original high-dimensional vectors.
+
 ## A complete example
 
 The "Tester" project is a console application that loads vectors that represent the [MNIST](http://yann.lecun.com/exdb/mnist/) data resized to 10x10 images and generates two images from it. One ("Output-Label.png") a visualisation that draw the labels (the numeric digit that exist vector represents, in this case) and the second ("Output-Color.png") a visualisation that plots each vector as a circle with a colour corresponding to the label.
