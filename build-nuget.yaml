@@ -1,6 +1,7 @@
 variables:
   project:  './UMAP/UMAP.csproj'
   buildConfiguration: 'Release'
+  targetVersion: yy.M.$(build.buildId)
 
 trigger:
 - master
@@ -10,6 +11,18 @@ pool:
 
 steps:
 - task: NuGetToolInstaller@1
+
+- task: PowerShell@2
+  displayName: 'Create CalVer Version'
+  inputs:
+    targetType: 'inline'
+    script: |
+      $dottedDate = (Get-Date).ToString("yy.M")
+      $buildID = $($env:BUILD_BUILDID) 
+      $modBuildID = [int]$buildID % 65536  # ensure fits in int16
+      $newTargetVersion = "$dottedDate.$modBuildID"
+      Write-Host "##vso[task.setvariable variable=targetVersion;]$newTargetVersion"
+      Write-Host "Updated targetVersion to '$newTargetVersion'"
 
 - task: UseDotNet@2
   displayName: 'Use .NET 10.0 SDK'
@@ -29,7 +42,7 @@ steps:
   inputs:
     command: 'build'
     projects: '$(project)'
-    arguments: '-c $(buildConfiguration) /p:Version=1.0.$(build.buildId) /p:LangVersion=latest'
+    arguments: '-c $(buildConfiguration) /p:Version=$(targetVersion) /p:LangVersion=latest'
 
 - task: DotNetCoreCLI@2
   inputs:
@@ -37,7 +50,7 @@ steps:
     packagesToPack: '$(project)'
     versioningScheme: 'off'
     configuration: '$(buildConfiguration)'
-    buildProperties: 'Version="1.0.$(build.buildId)";LangVersion="latest"'
+    buildProperties: 'Version="$(targetVersion)";LangVersion="latest"'
     nobuild: true
 
 - task: NuGetCommand@2
